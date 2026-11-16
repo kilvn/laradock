@@ -95,9 +95,12 @@ RUN set -xe; \
 # Debian 12+ / Ubuntu 24.04+ 把 PRC、US/*、Japan 等向后兼容时区别名拆到了
 # tzdata-legacy 包。PHP 以 --with-system-tzdata 编译时直接读 /usr/share/zoneinfo，
 # 缺少该包会导致 date_default_timezone_set('PRC') 报 Unknown or bad timezone (PRC)。
+# 注意：本层不能 rm -rf /var/lib/apt/lists/* —— 后续所有可选扩展层都是
+# 「直接 apt-get install、不重新 apt-get update」，依赖本层留下的索引。
+# 索引统一由文件末尾的 Clean up 层清理。
 RUN apt-get update -yqq && \
     (apt-get install -yqq tzdata-legacy || apt-get install -yqq tzdata) && \
-    apt-get clean && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
+    apt-get clean
 
 #
 #--------------------------------------------------------------------------
@@ -708,18 +711,21 @@ RUN if [ ${INSTALL_INOTIFY} = true ]; then \
 
 ARG INSTALL_AST=false
 
+# 本地优先使用 ast-1.1.4.tgz（兼容 PHP 8.5/8.6，1.1.2 在 PHP 8.5 下编不过）。
+# 换版本只需替换 workspace/ast-*.tgz 并同步下面两处文件名。
 COPY ast-*.tgz* /tmp/
 RUN if [ ${INSTALL_AST} = true ]; then \
-    if [ -f /tmp/ast-1.1.2.tgz ]; then \
-        printf "\n" | pecl install /tmp/ast-1.1.2.tgz && \
+    if [ -f /tmp/ast-1.1.4.tgz ]; then \
+        printf "\n" | pecl install /tmp/ast-1.1.4.tgz && \
         rm -rf /tmp/ast-*.tgz; \
     elif [ "$(php -r 'echo PHP_VERSION_ID;')" -le 70100 ]; then \
         printf "\n" | pecl -q install ast-1.0.16; \
     else \
         printf "\n" | pecl -q install ast; \
-    fi; \
-    echo "extension=ast.so" >> /etc/php/${LARADOCK_PHP_VERSION}/mods-available/ast.ini; \
-    phpenmod -v ${LARADOCK_PHP_VERSION} -s cli ast; \
+    fi \
+    && echo "extension=ast.so" >> /etc/php/${LARADOCK_PHP_VERSION}/mods-available/ast.ini \
+    && phpenmod -v ${LARADOCK_PHP_VERSION} -s cli ast \
+    && php -m | grep -qi '^ast$'; \
 fi
 
 ###########################################################################

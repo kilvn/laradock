@@ -81,7 +81,7 @@ RUN set -xe; \
 # 缺少该包会导致 date_default_timezone_set('PRC') 报 Unknown or bad timezone (PRC)。
 RUN apt-get update -yqq && \
     (apt-get install -yqq tzdata-legacy || apt-get install -yqq tzdata) && \
-    apt-get clean && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
+    apt-get clean
 
 #
 #--------------------------------------------------------------------------

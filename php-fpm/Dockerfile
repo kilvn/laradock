@@ -79,9 +79,12 @@ RUN set -xe; \
 # Debian 12+ / Ubuntu 24.04+ 把 PRC、US/*、Japan 等向后兼容时区别名拆到了
 # tzdata-legacy 包。PHP 以 --with-system-tzdata 编译时直接读 /usr/share/zoneinfo，
 # 缺少该包会导致 date_default_timezone_set('PRC') 报 Unknown or bad timezone (PRC)。
+# 注意：本层不能 rm -rf /var/lib/apt/lists/* —— 后续所有可选扩展层都是
+# 「直接 apt-get install、不重新 apt-get update」，依赖本层留下的索引。
+# 索引统一由文件末尾的 Clean up 层清理。
 RUN apt-get update -yqq && \
     (apt-get install -yqq tzdata-legacy || apt-get install -yqq tzdata) && \
-    apt-get clean && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
+    apt-get clean
 
 #
 #--------------------------------------------------------------------------
@@ -323,7 +326,7 @@ RUN if [ ${INSTALL_XDEBUG} = false -a ${INSTALL_BLACKFIRE} = true ]; then \
 
 ARG INSTALL_PHPREDIS=false
 
-COPY ./phpredis-6.1.0.tar.gz /tmp/phpredis-6.1.0.tar.gz
+COPY ./phpredis-6.3.0.tar.gz /tmp/phpredis-6.3.0.tar.gz
 
 RUN if [ ${INSTALL_PHPREDIS} = true ]; then \
     # Install Php Redis Extension
@@ -334,8 +337,8 @@ RUN if [ ${INSTALL_PHPREDIS} = true ]; then \
     elif [ $(php -r "echo PHP_MAJOR_VERSION;") = "7" ] && { [ $(php -r "echo PHP_MINOR_VERSION;") = "2" ] || [ $(php -r "echo PHP_MINOR_VERSION;") = "3" ] ;}; then \
       pecl install -o -f redis-6.0.2; \
     else \
-      if [ -f /tmp/phpredis-6.1.0.tar.gz ]; then \
-        cd /tmp && tar -xzf phpredis-6.1.0.tar.gz && cd phpredis-6.1.0 && \
+      if [ -f /tmp/phpredis-6.3.0.tar.gz ]; then \
+        cd /tmp && tar -xzf phpredis-6.3.0.tar.gz && cd phpredis-6.3.0 && \
         phpize && ./configure && make -j$(nproc) && make install && rm -rf /tmp/phpredis*; \
       else \
         pecl install -o -f redis; \
