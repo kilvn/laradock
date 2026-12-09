@@ -52,6 +52,10 @@ volumes:
     driver: ${VOLUMES_DRIVER}
   paseo_home:
     driver: ${VOLUMES_DRIVER}
+  multica_daemon_home:
+    driver: ${VOLUMES_DRIVER}
+  multica_workspaces:
+    driver: ${VOLUMES_DRIVER}
 
 services:
 
@@ -681,13 +685,22 @@ services:
         args:
           - POSTGRES_VERSION=${POSTGRES_VERSION}
       volumes:
-        - ${DATA_PATH_HOST}/postgres:/var/lib/postgresql/data
+        # PG18+ PGDATA 从 /var/lib/postgresql/data 搬到 /var/lib/postgresql/<major>/docker，
+        # 挂整个 /var/lib/postgresql 对 PG17/18/19 都兼容（否则 19 会把数据写进匿名卷、重启丢库）
+        - ${DATA_PATH_HOST}/postgres:/var/lib/postgresql
         - ${POSTGRES_ENTRYPOINT_INITDB}:/docker-entrypoint-initdb.d
       ports:
         - "${POSTGRES_PORT}:5432"
+      healthcheck:
+        test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+        interval: 5s
+        timeout: 5s
+        retries: 10
       environment:
         - POSTGRES_DB=${POSTGRES_DB}
         - POSTGRES_USER=${POSTGRES_USER}
+        - MULTICA_DB_USER=${MULTICA_DB_USER}
+        - MULTICA_DB_PASSWORD=${MULTICA_DB_PASSWORD}
         - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
         - GITLAB_POSTGRES_INIT=${GITLAB_POSTGRES_INIT}
         - GITLAB_POSTGRES_USER=${GITLAB_POSTGRES_USER}
@@ -3045,5 +3058,96 @@ services:
         UV_PYTHON_INSTALL_DIR: "/config/cache/uv-python"
       # 不给命令时只跑网关；web 子命令才会启动 3430 管理界面
       command: ["web", "--addr", "0.0.0.0:3430", "--no-open"]
+      networks:
+        - backend
+
+### Multica ################################################
+  # Server：backend 连现成 postgres 的 multica 库， uploads 本地卷，WS/collab 经反代对外。
+    multica-backend:
+      image: ghcr.io/multica-ai/multica-backend:${MULTICA_IMAGE_TAG}
+      restart: always
+      depends_on:
+        postgres:
+          condition: service_healthy
+      volumes:
+        - ${DATA_PATH_HOST}/multica/uploads:/app/data/uploads
+      environment:
+        - TZ=${WORKSPACE_TIMEZONE}
+        - DATABASE_URL=postgres://${MULTICA_DB_USER}:${MULTICA_DB_PASSWORD}@postgres:5432/multica?sslmode=disable
+        - DATABASE_SEARCH_WORK_MEM_MB=${MULTICA_DB_SEARCH_WORK_MEM_MB:-64}
+        - JWT_SECRET=${MULTICA_JWT_SECRET}
+        - FRONTEND_ORIGIN=${MULTICA_FRONTEND_ORIGIN}
+        - CORS_ALLOWED_ORIGINS=${MULTICA_CORS_ALLOWED_ORIGINS}
+        - COOKIE_DOMAIN=${MULTICA_COOKIE_DOMAIN}
+        - MULTICA_APP_URL=${MULTICA_APP_URL}
+        - MULTICA_PUBLIC_URL=${MULTICA_PUBLIC_URL}
+        - ALLOW_SIGNUP=${MULTICA_ALLOW_SIGNUP}
+        - COLLAB_SECRET=${MULTICA_COLLAB_SECRET}
+        - COLLAB_INTERNAL_URL=${MULTICA_COLLAB_SECRET:+http://multica-collab:8095}
+        - MULTICA_LLM_API_KEY=${MULTICA_LLM_API_KEY}
+        - MULTICA_LLM_BASE_URL=${MULTICA_LLM_BASE_URL}
+        - MULTICA_LLM_DEFAULT_MODEL=${MULTICA_LLM_DEFAULT_MODEL}
+      ports:
+        - "${MULTICA_BIND}:${MULTICA_BACKEND_PORT}:8080"
+      networks:
+        - backend
+
+    # Web：Next.js 前端，经 openresty 反代对外（work.kilvn.com），REMOTE_API_URL 指向 backend。
+    multica-web:
+      image: ghcr.io/multica-ai/multica-web:${MULTICA_IMAGE_TAG}
+      restart: always
+      depends_on:
+        - multica-backend
+      environment:
+        - TZ=${WORKSPACE_TIMEZONE}
+        - HOSTNAME=0.0.0.0
+        - REMOTE_API_URL=http://multica-backend:8080
+        - NEXT_PUBLIC_API_URL=
+        - NEXT_PUBLIC_WS_URL=
+      ports:
+        - "${MULTICA_BIND}:${MULTICA_WEB_PORT}:3000"
+      networks:
+        - backend
+
+    # collab：实时文档协同，必须单实例；只在 COMPOSE_PROFILES=collab 时起，不对外发端口。
+    multica-collab:
+      image: ghcr.io/multica-ai/multica-collab:${MULTICA_IMAGE_TAG}
+      restart: always
+      profiles: ["collab"]
+      depends_on:
+        - multica-backend
+      environment:
+        - TZ=${WORKSPACE_TIMEZONE}
+        - COLLAB_SECRET=${MULTICA_COLLAB_SECRET}
+        - MULTICA_API_URL=http://multica-backend:8096
+        - COLLAB_PORT=8095
+      stop_grace_period: 30s
+      networks:
+        - backend
+
+    # Daemon：自建镜像（opencode + multica CLI），接 magpie subscribe 分组执行 agent。
+    # ~/.multica（PAT + daemon ID）与 workspaces root 挂持久卷，替换容器不丢登录态。
+    multica-daemon:
+      build:
+        context: ./multica
+        args:
+          - MULTICA_VERSION=${MULTICA_VERSION}
+      restart: always
+      depends_on:
+        - multica-backend
+      volumes:
+        - multica_daemon_home:/home/multica/.multica
+        - multica_workspaces:/home/multica/multica_workspaces_container
+        - ./multica/config/opencode.jsonc:/home/multica/.config/opencode/opencode.jsonc:ro
+      environment:
+        - TZ=${WORKSPACE_TIMEZONE}
+        - MULTICA_SERVER_URL=${MULTICA_SERVER_URL}
+        - MULTICA_APP_URL=${MULTICA_APP_URL}
+        - MULTICA_PAT=${MULTICA_PAT}
+        - MULTICA_WORKSPACE_NAME=${MULTICA_WORKSPACE_NAME}
+        - MULTICA_AGENT_RUNTIME_NAME=laradock-daemon
+        # 严禁设 MULTICA_DAEMON_PORT（会导致 login 被误判为 managed task）
+        - MAGPIE_GATEWAY_URL=${MAGPIE_GATEWAY_URL}
+        - MAGPIE_GATEWAY_KEY=${MAGPIE_GATEWAY_KEY}
       networks:
         - backend

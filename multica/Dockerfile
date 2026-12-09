@@ -1,0 +1,40 @@
+# Multica daemon 容器：opencode CLI（执行 agent）+ multica CLI（连 Multica Server 领任务）
+FROM ghcr.io/anomalyco/opencode:latest
+
+ARG MULTICA_VERSION=0.14.1
+
+# opencode 官方镜像基于 Alpine/musl；multica CLI 是 Go 静态二进制，直接下载解压。
+# 架构按构建机 uname 动态判断（kiri builder 不注入 BuildKit TARGETARCH 预定义变量，写死 amd64 会在 arm64 机装错架构）。
+RUN apk add --no-cache curl tar \
+    && case "$(uname -m)" in \
+         aarch64|arm64) ARCH=arm64 ;; \
+         x86_64|amd64)  ARCH=amd64 ;; \
+         *) echo "unsupported arch: $(uname -m)" >&2; exit 1 ;; \
+       esac \
+    && curl -fsSL "https://github.com/multica-ai/multica/releases/download/v${MULTICA_VERSION}/multica-cli-${MULTICA_VERSION}-linux-${ARCH}.tar.gz" -o /tmp/multica-cli.tar.gz \
+    && mkdir -p /tmp/multica-cli \
+    && tar -xzf /tmp/multica-cli.tar.gz -C /tmp/multica-cli \
+    && find /tmp/multica-cli -type f -name multica -exec cp {} /usr/local/bin/multica \; \
+    && chmod +x /usr/local/bin/multica \
+    && rm -rf /tmp/multica-cli /tmp/multica-cli.tar.gz \
+    && multica --version
+
+# 官方要求 daemon 以非 root 运行；opencode 的 user-level 配置必须在该用户的 $HOME 下展开 {env:}。
+RUN adduser -D -u 1000 -h /home/multica multica \
+    && mkdir -p /home/multica/.config/opencode /home/multica/.local/share/opencode /home/multica/multica_workspaces_container \
+    && chown -R multica:multica /home/multica
+
+COPY entrypoint.sh /usr/local/bin/multica-entrypoint.sh
+RUN chmod +x /usr/local/bin/multica-entrypoint.sh
+
+# 把私人配置写进 daemon 用户的 user-level opencode 目录：宪法两份常驻注入 + 定制插件 + oil-sentry-deploy 技能。
+# 必须在 USER multica 之前 COPY 并 --chown，保证非 root 可读；{env:} 插值只在 user-level 配置展开。
+COPY --chown=multica:multica config/rules/ /home/multica/.config/opencode/rules/
+COPY --chown=multica:multica config/plugins/ /home/multica/.config/opencode/plugins/
+COPY --chown=multica:multica config/skills/ /home/multica/.config/opencode/skills/
+
+ENV HOME=/home/multica
+USER multica
+WORKDIR /home/multica
+
+ENTRYPOINT ["/usr/local/bin/multica-entrypoint.sh"]
