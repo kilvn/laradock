@@ -20,6 +20,10 @@ RUN apk add --no-cache curl tar git openssh-client rsync openssl nodejs npm pyth
     && rm -rf /tmp/multica-cli /tmp/multica-cli.tar.gz \
     && multica --version
 
+# daemon 的仓库注册表存的是 HTTPS URL（https://github.com/kilvn/oil-sentry.git），HTTPS clone 会因无凭据报 "could not read Username"。
+# 全局改写成 SSH，复用挂载进 ~/.ssh 的 GitHub key（已实测 SSH clone 私有库成功）。
+RUN git config --system 'url.git@github.com:.insteadOf' 'https://github.com/'
+
 # 官方要求 daemon 以非 root 运行；opencode 的 user-level 配置必须在该用户的 $HOME 下展开 {env:}。
 RUN adduser -D -u 1000 -h /home/multica multica \
     && mkdir -p /home/multica/.config/opencode /home/multica/.local/share/opencode /home/multica/multica_workspaces_container \
