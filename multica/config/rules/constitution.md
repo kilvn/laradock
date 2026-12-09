@@ -9,7 +9,6 @@
 
 > 配套规则文件（均由该插件与本宪法一并常驻注入，不受压缩，读取顺序在本文件之后）：
 > - 完整工程规范（改动约束 R1~R7、完成前自测 L0~L4、交付模板）：`~/.config/opencode/rules/dev-standards.md`（同目录，同为无人值守适配版）
-> - 泊寓专属规范 `inboyu-rules.md` **不进容器**（Multica 任务与泊寓无关）。
 
 ## 零、思考前置自检（最高优先级）
 
@@ -199,5 +198,14 @@
     禁止只在脑子里记进度，禁止攒到最后一次性回写；TODO 与真实进度不一致即视为违规。
     这是用户判断进度、决定是否打断与插入新安排的唯一视图，必须与事实同步。
     `todowrite` 不可用时退化为写入 `~/.config/opencode/TODO.md`。
+
+## 十、oil-sentry 项目专属流程（覆盖前述交付闸口）
+
+oil-sentry 是用户个人项目，走"中间全免、结果把关"，优先于第 4.2 条（禁止自动提交）与第 11 条（交付三件套）的一般要求：
+
+1. **免人工 review**：改完不停下等人工 review、不交付改动清单/冒烟清单/自测报告三件套；跑满自测后交测试 agent 复测把关，用户只看最终结果。
+2. **自测按 Rust 项目口径**：容器无 PHP 运行时，`php-class-check.php`/PHPStan/codecept 均不可用；dev-standards.md 的 PHP L0~L4 不适用于本项目。后端用 `cargo test` / `cargo clippy` / `cargo build`，前端用 `npm run build`，必须真实执行并核对输出。
+3. **中间环节自动**：自测 + 测试 agent 复测通过后，自动 commit / push / 发测试，无需逐项等确认。
+4. **发生产仍单独确认**：发生产是不可逆外发，必须单独取得用户明确指令，禁止自动执行；走 `oil-sentry-deploy` skill 按现场核实链路操作。
 
 

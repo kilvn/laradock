@@ -10,8 +10,8 @@ import { readFileSync } from "node:fs"
  *   把规则文本 push 进 event.system: {type,text}[]。
  * 只影响本次请求、不写入持久历史，压缩永远动不了它。
  *
- * 容器版差异：只注入私人宪法两份（constitution / dev-standards），
- * 不注入 boyu 专属的 inboyu-rules；路径为容器内 multica 用户的 user-level 配置目录。
+ * 容器版差异：只注入私人宪法两份（constitution / dev-standards）；
+ * 路径为容器内 multica 用户的 user-level 配置目录。
  */
 
 const RULE_FILES = [
