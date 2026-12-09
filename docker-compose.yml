@@ -2181,6 +2181,7 @@ services:
 ### hysteria ##################################################
     hysteria:
       build: ./hysteria
+      restart: always
       network_mode: "host"
       environment:
         - TZ=${WORKSPACE_TIMEZONE}
