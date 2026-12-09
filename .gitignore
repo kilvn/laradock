@@ -31,3 +31,14 @@ nacos
 .DS_Store
 
 nezha.sh
+
+# Multica 蓝绿升级运行产物（脚本/模板进版本管理，现场状态与凭据不进 git）
+multica-bg/env.sh
+multica-bg/state.json
+multica-bg/.upgrade.lock
+multica-bg/.fail-memory
+multica-bg/.last-image-fp
+multica-bg/*.log
+multica-bg/backup/
+multica-bg/__pycache__/
+
