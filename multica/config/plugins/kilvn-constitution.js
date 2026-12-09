@@ -17,6 +17,7 @@ import { readFileSync } from "node:fs"
 const RULE_FILES = [
   { path: "/home/multica/.config/opencode/rules/constitution.md", tag: "constitution" },
   { path: "/home/multica/.config/opencode/rules/dev-standards.md", tag: "dev-standards" },
+  { path: "/home/multica/.config/opencode/rules/project-facts.md", tag: "project-facts" },
 ]
 
 function loadRules() {

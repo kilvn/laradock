@@ -3154,6 +3154,8 @@ services:
         - multica_opencode_data:/home/multica/.local/share/opencode
         # GitHub SSH 凭据（arm 仓库外 /etc/multica-daemon-ssh，只读挂进 daemon 用户 HOME）
         - /etc/multica-daemon-ssh:/home/multica/.ssh:ro
+        # 现场事实自证：agent 可在容器内 docker ps/inspect 核实现场（rw 为用户拍板）
+        - /var/run/docker.sock:/var/run/docker.sock:rw
         - ./multica/config/opencode.jsonc:/home/multica/.config/opencode/opencode.jsonc:ro
         - ./multica/config/AGENTS-CN.md:/home/multica/.config/opencode/AGENTS.md:ro
       environment:
