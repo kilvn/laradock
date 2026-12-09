@@ -69,7 +69,10 @@ services:
           - MULTICA_VERSION=${MULTICA_VERSION}
       restart: always
       depends_on:
-        - multica-backend
+        multica-backend:
+          condition: service_started
+        multica-init:
+          condition: service_completed_successfully
       volumes:
         - laradock_bg_daemon_home:/home/multica/.multica
         - laradock_bg_workspaces:/home/multica/multica_workspaces_container
@@ -94,6 +97,15 @@ services:
       networks:
         - backend
 
+    multica-init:
+      image: alpine:3
+      user: "0:0"
+      command: ["sh", "-c", "chown -R 1000:1000 /home/multica/.multica /home/multica/multica_workspaces_container /home/multica/.local/share/opencode"]
+      volumes:
+        - laradock_bg_daemon_home:/home/multica/.multica
+        - laradock_bg_workspaces:/home/multica/multica_workspaces_container
+        - laradock_bg_opencode_data:/home/multica/.local/share/opencode
+      restart: "no"
 networks:
   backend:
     name: laradock_backend

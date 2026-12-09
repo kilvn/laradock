@@ -47,12 +47,17 @@ def transform(name, block):
     # backend 的 depends_on <db服务> 跨 compose project 不可解析，移除整块
     # （active 已在跑 = DB 已就绪）。用正则匹配，避免写死服务名被显示层脱敏。
     out = re.sub(r"\n      depends_on:\n        [^\n]+:\n          condition: service_healthy", "", out, count=1)
-    # networks 段：backend/web 加 idle 别名（切流 proxy_pass 目标），daemon 无别名
+    # networks 段：backend/web 加 idle 别名（切流 proxy_pass 目标），daemon 无别名。
+    # daemon 还需等 multica-init 把三个新卷 chown 成 uid1000 后再启动，
+    # 否则 entrypoint 写 .multica 临时配置会 permission denied 崩溃（首跑实测）。
     net = "      networks:\n        - backend"
     if name == "multica-web":
         net = "      networks:\n        backend:\n          aliases:\n            - multica-web-bg"
     elif name == "multica-backend":
         net = "      networks:\n        backend:\n          aliases:\n            - multica-backend-bg"
+    elif name == "multica-daemon":
+        out = out.replace("      depends_on:\n        - multica-backend\n",
+                          "      depends_on:\n        multica-backend:\n          condition: service_started\n        multica-init:\n          condition: service_completed_successfully\n")
     out = out.replace("      networks:\n        - backend", net)
     return out
 
@@ -63,6 +68,25 @@ bg = ["### Multica 蓝绿 idle 栈（project=laradock-bg，与 active 并行）"
       "services:"]
 for svc in ("multica-backend", "multica-web", "multica-daemon"):
     bg.append(transform(svc, extract(svc)))
+
+# 一次性 init 容器：把 idle 三个全新卷 chown 成 uid1000:1000。
+# 根因：全新 named volume 挂载时宿主机是 root:root 755，daemon 以 USER multica(uid1000)
+# 运行且 entrypoint 无 chown，写 /home/multica/.multica/.config-*.tmp 会 permission denied
+# 崩溃退出（首跑实测）。active 老卷 _data 已是 1000:1000 故正常。
+# 注意 chown 的是卷挂载目标目录本身（卷直接挂在 .multica / workspaces / opencode），
+# 不是卷内子目录。daemon 用 depends_on: service_completed_successfully 等它完成。
+bg += [
+    "    multica-init:",
+    "      image: alpine:3",
+    "      user: \"0:0\"",
+    "      command: [\"sh\", \"-c\", \"chown -R 1000:1000 /home/multica/.multica /home/multica/multica_workspaces_container /home/multica/.local/share/opencode\"]",
+    "      volumes:",
+    "        - laradock_bg_daemon_home:/home/multica/.multica",
+    "        - laradock_bg_workspaces:/home/multica/multica_workspaces_container",
+    "        - laradock_bg_opencode_data:/home/multica/.local/share/opencode",
+    "      restart: \"no\"",
+]
+
 bg += ["networks:", "  backend:", "    name: laradock_backend", "    external: true",
        "volumes:", "  laradock_bg_daemon_home:", "  laradock_bg_workspaces:",
        "  laradock_bg_opencode_data:"]
