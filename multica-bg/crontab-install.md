@@ -5,7 +5,7 @@
 
 ## 1. 安装前检查
 
-1. 已把 `env.sh.selfhosted` 拷为 `env.sh`（现场值已填），或拷 `env.sh.example` 后填完：`TARGET_IMAGE_TAG`、`NGINX_CONTAINER`、`BACKEND_CONTAINER`、`PG_CONTAINER`、`SQL_RUNTIME_STATUS`、`SQL_ACTIVE_RUNS`、`IDLE_WEB_UPSTREAM`、三道人工 gate（migration/schema/DB 备份）。`DAEMON_HOSTNAME` 可留空，脚本从 `NEW_DAEMON_CONTAINER` 动态取。
+1. 已把 `env.sh.selfhosted` 拷为 `env.sh`（现场值已填），或拷 `env.sh.example` 后填完：`TARGET_IMAGE_TAG`、`NGINX_CONTAINER`、`BACKEND_CONTAINER`、`SQL_RUNTIME_STATUS`、`SQL_ACTIVE_RUNS`、`IDLE_WEB_UPSTREAM`、三道人工 gate（migration/schema/DB 备份）。`PG_CONTAINER`、`DAEMON_HOSTNAME` 留空即可，脚本分别从 docker ps、新 daemon 容器动态解析。
 2. `SQL_RUNTIME_STATUS` / `SQL_ACTIVE_RUNS` 必须对照真实库结构填入；为空时 daemon 门禁和 cron 切流均拒绝执行。
 3. `DATABASE_URL` 可留空（脚本从 `BACKEND_CONTAINER` 读取），也可在 `env.sh` 显式填写覆盖。
 4. 确认镜像 tag 可被宿主机 `docker pull`。

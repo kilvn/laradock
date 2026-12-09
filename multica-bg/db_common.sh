@@ -96,21 +96,34 @@ assert_db_sql() {
     done
 }
 
+# 解析 PG 容器名：优先用 env.sh 显式 PG_CONTAINER（若确实可访问）；否则从
+# docker ps 动态解析含 postgres 的运行容器。现场实测：写死 laradock-postgresql-1
+# 在宿主机并不存在（首轮备份用动态解析才成功），故不能只依赖写死值。
+resolve_pg_container() {
+    local c="${PG_CONTAINER:-}"
+    if [ -n "${c}" ] && command -v docker >/dev/null 2>&1 && docker exec "${c}" true >/dev/null 2>&1; then
+        printf '%s' "${c}"
+        return 0
+    fi
+    command -v docker >/dev/null 2>&1 || db_die "docker 命令不可用，无法动态解析 PG 容器"
+    c="$(docker ps --format '{{.Names}}' 2>/dev/null | grep -i postgres | head -1)"
+    [ -n "${c}" ] || db_die "PG_CONTAINER 未配置且无法从 docker ps 动态解析（无含 postgres 的运行容器）"
+    docker exec "${c}" true >/dev/null 2>&1 || db_die "动态解析到的 PG 容器 ${c} 不可访问"
+    printf '%s' "${c}"
+}
+
 # 只读查询：postgresql->容器内 psql，mysql/mariadb->mysql；密码不进命令行参数。
 # 【现场事实】宿主机无 psql 客户端，且 DATABASE_URL 的 host 是 compose 服务名
 # （如 postgresql），宿主机解析不到。因此 postgresql 查询必须进 PG 容器执行，
 # 容器内走 unix local socket（不带 -h），密码用 docker exec -e PGPASSWORD 注入。
-# PG 容器全名从 PG_CONTAINER 读（env.sh 必填，如 laradock-postgresql-1），
-# 并由前置校验确认存在，不做静默猜测。
+# PG 容器名由 resolve_pg_container 动态解析，不写死具体容器名。
 db_query() {
-    local sql="$1"
+    local sql="$1" pg=""
     load_database_url
     case "${DB_TYPE}" in
         postgresql)
-            [ -n "${PG_CONTAINER:-}" ] || db_die "PG_CONTAINER 未配置：postgresql 查询需在 PG 容器内执行，请在 env.sh 填 PG 容器全名（现场 laradock-postgresql-1）"
-            command -v docker >/dev/null 2>&1 || db_die "docker 命令不可用，无法进入 PG 容器 ${PG_CONTAINER} 查询"
-            docker exec "${PG_CONTAINER}" true >/dev/null 2>&1 || db_die "PG 容器 ${PG_CONTAINER} 不存在或不可访问（docker exec 失败），请核对 PG_CONTAINER"
-            docker exec -e PGPASSWORD="${DB_PASS}" "${PG_CONTAINER}" \
+            pg="$(resolve_pg_container)"
+            docker exec -e PGPASSWORD="${DB_PASS}" "${pg}" \
                 psql -U "${DB_USER}" -d "${DB_NAME}" -t -A -c "${sql}"
             ;;
         mysql)
