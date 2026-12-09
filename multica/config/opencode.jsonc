@@ -1,33 +1,24 @@
 {
   "$schema": "https://opencode.ai/config.json",
   // 网关地址与 key 由容器环境变量注入，不进 git。
-  // {env:} 只在 user-level 配置展开，故该文件挂载到 daemon 用户的 $HOME/.config/opencode/。
-  // 本地验证填 https://ai.kilvn.com/v1；首尔内网填 http://postgres:3425/v1。
-  "model": {
-    "providerID": "magpie",
-    "model": "subscribe"
-  },
-  "providers": {
+  // {env:} 由 opencode 核心在 user-level 配置展开，故该文件挂载到 daemon 用户 $HOME/.config/opencode/。
+  // 本地验证填 https://ai.kilvn.com/v1；首尔填同地址（走 magpie 网关公网）。
+  // 注意：opencode 1.x 用单数 provider + npm: @ai-sdk/openai-compatible + options；
+  //       modelID 直接作 models 的 key（group/ 前缀无法去掉），默认模型为 magpie/group/subscribe。
+  "model": "magpie/group/subscribe",
+  "provider": {
     "magpie": {
+      "npm": "@ai-sdk/openai-compatible",
       "name": "喜鹊网关",
-      "package": "@opencode/ai/providers/openai-compatible",
-      "settings": {
+      "options": {
         "baseURL": "{env:MAGPIE_GATEWAY_URL}",
         "apiKey": "{env:MAGPIE_GATEWAY_KEY}"
       },
       "models": {
-        "subscribe": {
-          "modelID": "group/subscribe",
+        "group/subscribe": {
           "name": "全自动路由",
-          "settings": {
+          "options": {
             "reasoningEffort": "xhigh"
-          },
-          "capabilities": {
-            "tools": true,
-            "reasoning": {
-              "supported": true,
-              "effort": ["xhigh", "high"]
-            }
           }
         }
       }

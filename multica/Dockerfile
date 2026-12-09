@@ -27,11 +27,11 @@ RUN adduser -D -u 1000 -h /home/multica multica \
 COPY entrypoint.sh /usr/local/bin/multica-entrypoint.sh
 RUN chmod +x /usr/local/bin/multica-entrypoint.sh
 
-# 把私人配置写进 daemon 用户的 user-level opencode 目录：宪法两份常驻注入 + 定制插件 + oil-sentry-deploy 技能。
+# 把私人配置写进 daemon 用户的 user-level opencode 目录：宪法两份常驻注入 + 定制插件。
 # 必须在 USER multica 之前 COPY 并 --chown，保证非 root 可读；{env:} 插值只在 user-level 配置展开。
+# 技能不再 COPY（oil-sentry-deploy 等在 Multica 平台维护、绑定 agent，改技能无需重建镜像）。
 COPY --chown=multica:multica config/rules/ /home/multica/.config/opencode/rules/
 COPY --chown=multica:multica config/plugins/ /home/multica/.config/opencode/plugins/
-COPY --chown=multica:multica config/skills/ /home/multica/.config/opencode/skills/
 
 ENV HOME=/home/multica
 USER multica
