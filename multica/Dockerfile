@@ -5,7 +5,8 @@ ARG MULTICA_VERSION=0.14.1
 
 # opencode 官方镜像基于 Alpine/musl；multica CLI 是 Go 静态二进制，直接下载解压。
 # 架构按构建机 uname 动态判断（kiri builder 不注入 BuildKit TARGETARCH 预定义变量，写死 amd64 会在 arm64 机装错架构）。
-RUN apk add --no-cache curl tar \
+# Alpine/musl 原生工具链：git/ssh 供 agent clone/push 私有库，node/npm 供 stdio MCP 与前端构建脚本，python3/rsync/openssl 供部署技能。
+RUN apk add --no-cache curl tar git openssh-client rsync openssl nodejs npm python3 \
     && case "$(uname -m)" in \
          aarch64|arm64) ARCH=arm64 ;; \
          x86_64|amd64)  ARCH=amd64 ;; \

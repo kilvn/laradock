@@ -2324,6 +2324,7 @@ services:
       restart: always
       ports:
         - "1066:1066"
+        - "1067:1067"
       networks:
         - backend
 
@@ -3082,6 +3083,14 @@ services:
         - MULTICA_APP_URL=${MULTICA_APP_URL}
         - MULTICA_PUBLIC_URL=${MULTICA_PUBLIC_URL}
         - ALLOW_SIGNUP=${MULTICA_ALLOW_SIGNUP}
+        - ALLOWED_EMAILS=${ALLOWED_EMAILS}
+        - SMTP_HOST=${SMTP_HOST}
+        - SMTP_PORT=${SMTP_PORT}
+        - SMTP_USERNAME=${SMTP_USERNAME}
+        - SMTP_PASSWORD=${SMTP_PASSWORD}
+        - SMTP_FROM_EMAIL=${SMTP_FROM_EMAIL}
+        - SMTP_TLS=${SMTP_TLS}
+        - MULTICA_WEIXIN_SECRET_KEY=$MULTICA_WEIXIN_SECRET_KEY
         - COLLAB_SECRET=${MULTICA_COLLAB_SECRET}
         - COLLAB_INTERNAL_URL=${MULTICA_COLLAB_SECRET:+http://multica-collab:8095}
         - MULTICA_LLM_API_KEY=${MULTICA_LLM_API_KEY}
@@ -3138,7 +3147,10 @@ services:
       volumes:
         - multica_daemon_home:/home/multica/.multica
         - multica_workspaces:/home/multica/multica_workspaces_container
+        # GitHub SSH 凭据（arm 仓库外 /etc/multica-daemon-ssh，只读挂进 daemon 用户 HOME）
+        - /etc/multica-daemon-ssh:/home/multica/.ssh:ro
         - ./multica/config/opencode.jsonc:/home/multica/.config/opencode/opencode.jsonc:ro
+        - ./multica/config/AGENTS-CN.md:/home/multica/.config/opencode/AGENTS.md:ro
       environment:
         - TZ=${WORKSPACE_TIMEZONE}
         - MULTICA_SERVER_URL=${MULTICA_SERVER_URL}
