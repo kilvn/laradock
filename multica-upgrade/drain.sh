@@ -48,7 +48,9 @@ assert_boundary() {
     for t in ${FORBIDDEN_DOMAIN_TOKENS}; do
         case "${SITE_DOMAIN}" in *"${t}"*) die "命中禁用域名 token，拒绝执行" ;; esac
     done
-    [ "${WORKSPACE_ID}" = "3de29937-85bc-4e37-b2bf-901405f06931" ] || die "workspace 不匹配，拒绝执行"
+    case "${WORKSPACE_ID}" in
+    ''|*[!0-9a-fA-F-]*) die "WORKSPACE_ID 非法（空或格式错误），拒绝执行" ;;
+esac
 }
 
 runtime_name() {
@@ -57,15 +59,80 @@ runtime_name() {
     printf '%s' "${DAEMON_RUNTIME_NAME_TEMPLATE//%s/${h}}"
 }
 
-get_runtime_status() {
-    local sql
+runtime_status_of() {
+    local name="$1" sql
     assert_db_sql SQL_RUNTIME_STATUS
-    sql="${SQL_RUNTIME_STATUS//%s/$(runtime_name)}"
+    sql="${SQL_RUNTIME_STATUS//%s/${name}}"
     db_query "${sql}" 2>/dev/null || printf 'QUERY_FAILED'
 }
 
-# 活跃 run 查询与 DB 连接统一走 db_common.sh；活跃数默认全局统计，
-# 维护人应按真实表结构改成「归属旧 daemon」的过滤条件。
+get_runtime_status() {
+    runtime_status_of "$(runtime_name)"
+}
+
+# 当前承载栈（ACTIVE）daemon 的 runtime 名：稳态诊断用。
+# 稳态下 ACTIVE daemon 恒 running，而 NEW/IDLE daemon 可能已停（取不到 hostname），
+# 故 status 子命令默认看 ACTIVE，避免升级窗口外无法诊断。
+active_runtime_name() {
+    local h
+    [ -n "${DAEMON_CONTAINER:-}" ] || return 1
+    command -v docker >/dev/null 2>&1 || return 1
+    h="$(docker exec "${DAEMON_CONTAINER}" hostname 2>/dev/null || true)"
+    case "${h}" in
+        ''|*[!a-zA-Z0-9]*) return 1 ;;
+    esac
+    printf '%s' "${DAEMON_RUNTIME_NAME_TEMPLATE//%s/${h}}"
+}
+
+# 活跃 run 查询与 DB 连接统一走 db_common.sh。
+# 2026-12-14 修复：drain_old 改用「归属过滤」——只数不属于新 runtime 的活跃 run
+# （= 旧 daemon 上未跑完的存量），避免全局活跃 run 因新任务持续提交而永远排不空、
+# 700s 超时 drained_with_warning。升级 cron 的 wait_idle 仍用全局 SQL_ACTIVE_RUNS
+# （升级前等全局空闲，保守），两者分工不同。
+
+# 新 runtime id（新 daemon hostname 对应的 online runtime），查询失败返回 -1
+get_new_runtime_id() {
+    local sql id
+    assert_db_sql SQL_RUNTIME_ID
+    sql="${SQL_RUNTIME_ID//%s/$(runtime_name)}"
+    id="$(db_query "${sql}" 2>/dev/null || true)"
+    case "${id}" in
+        ''|*[!0-9a-fA-F-]*) printf '%s' '-1' ;;
+        *) printf '%s' "${id}" ;;
+    esac
+}
+
+# 旧 daemon 名下的活跃 run 数（精确只数 runtime_id = 旧 runtime 的存量）；
+# 2026-12-14 二次修复：原按「不属于新 runtime」统计会把第三方的 run 也算进来，
+# 且 runtime_id IS NULL 的孤儿 run 永远排不空。改为精确匹配旧 runtime id。
+# 查询失败返回 -1。
+get_old_runtime_id() {
+    local host name id
+    [ -n "${OLD_DAEMON_CONTAINER:-}" ] || { printf '%s' '-1'; return; }
+    command -v docker >/dev/null 2>&1 || { printf '%s' '-1'; return; }
+    host="$(docker exec "${OLD_DAEMON_CONTAINER}" hostname 2>/dev/null || true)"
+    case "${host}" in
+        ''|*[!a-zA-Z0-9]*) printf '%s' '-1'; return ;;
+    esac
+    name="${DAEMON_RUNTIME_NAME_TEMPLATE//%s/${host}}"
+    id="$(db_query "SELECT id FROM agent_runtime WHERE name = '${name}' AND workspace_id = '${WORKSPACE_ID}' ORDER BY created_at DESC LIMIT 1" 2>/dev/null || true)"
+    case "${id}" in
+        ''|*[!0-9a-fA-F-]*) printf '%s' '-1' ;;
+        *) printf '%s' "${id}" ;;
+    esac
+}
+
+get_old_active_runs() {
+    local oldid n
+    assert_db_sql SQL_ACTIVE_RUNS_OLD
+    oldid="$(get_old_runtime_id)"
+    [ "${oldid}" != "-1" ] || { printf '%s' '-1'; return; }
+    n="$(db_query "${SQL_ACTIVE_RUNS_OLD//%s/${oldid}}" 2>/dev/null || true)"
+    case "${n}" in
+        ''|*[!0-9]*) printf '%s' '-1' ;;
+        *) printf '%s' "${n}" ;;
+    esac
+}
 
 check_new() {
     local status
@@ -77,7 +144,7 @@ check_new() {
 drain_old() {
     local stop_flag="${1:-}" deadline=$(( $(date +%s) + DRAIN_TIMEOUT )) runs
     while :; do
-        runs="$(get_active_runs)"
+        runs="$(get_old_active_runs)"
         if [ "${runs}" = "-1" ]; then
             die "活跃 run SQL 查询失败，保守不退役旧 daemon（请核实 SQL_ACTIVE_RUNS）"
         fi
@@ -99,10 +166,15 @@ drain_old() {
 main() {
     local cmd="${1:-status}"
     assert_boundary
-    assert_db_sql SQL_RUNTIME_STATUS SQL_ACTIVE_RUNS
+    assert_db_sql SQL_RUNTIME_STATUS SQL_ACTIVE_RUNS SQL_RUNTIME_ID SQL_ACTIVE_RUNS_OLD
     case "${cmd}" in
         status)
-            log "runtime='$(runtime_name)' status='$(get_runtime_status)' active_runs=$(get_active_runs)"
+            local aname
+            if aname="$(active_runtime_name)"; then
+                log "ACTIVE runtime='${aname}' status='$(runtime_status_of "${aname}")' 全局活跃run=$(get_active_runs)"
+            else
+                log "ACTIVE daemon 容器 ${DAEMON_CONTAINER:-未配置} 不可用，回退 NEW runtime='$(runtime_name)' status='$(get_runtime_status)' 全局活跃run=$(get_active_runs)"
+            fi
             ;;
         check_new) check_new ;;
         drain_old)

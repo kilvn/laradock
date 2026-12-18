@@ -33,12 +33,14 @@ nacos
 nezha.sh
 
 # Multica 蓝绿升级运行产物（脚本/模板进版本管理，现场状态与凭据不进 git）
-multica-bg/env.sh
-multica-bg/state.json
-multica-bg/.upgrade.lock
-multica-bg/.fail-memory
-multica-bg/.last-image-fp
-multica-bg/*.log
-multica-bg/backup/
-multica-bg/__pycache__/
+multica-upgrade/env.sh
+multica-upgrade/state.json
+multica-upgrade/.upgrade.lock
+multica-upgrade/.fail-memory
+multica-upgrade/.last-image-fp
+multica-upgrade/.active-slot
+multica-upgrade/.migrate-agent-backup
+multica-upgrade/*.log
+multica-upgrade/backup/
+multica-upgrade/__pycache__/
 

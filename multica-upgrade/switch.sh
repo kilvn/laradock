@@ -44,7 +44,9 @@ assert_boundary() {
         case "${VHOST_FILE}" in *"${t}"*) die "命中禁用域名 token '${t}'（泊寓），拒绝执行" ;; esac
     done
     [ -f "${VHOST_FILE}" ] || die "vhost 文件不存在：${VHOST_FILE}"
-    [ "${WORKSPACE_ID}" = "3de29937-85bc-4e37-b2bf-901405f06931" ] || die "workspace 不匹配，拒绝执行"
+    case "${WORKSPACE_ID}" in
+    ''|*[!0-9a-fA-F-]*) die "WORKSPACE_ID 非法（空或格式错误），拒绝执行" ;;
+esac
 }
 
 # ---- 反代容器存在性前置校验：名字错就不改 vhost，直接明确失败 ----
@@ -65,7 +67,7 @@ count_all_proxy() {
 # 原子改写：临时文件 + 同目录 mv，避免 sed -i 的半写状态。
 # 只匹配整串 "proxy_pass <upstream>;"，/api/ 与 / 两处同时替换，其它内容一律不动。
 rewrite() {
-    local from="$1" to="$2" tmp="${VHOST_FILE}.bg.$$" total good
+    local from="$1" to="$2" tmp="${VHOST_FILE}.peer.$$" total good
     # 先在临时文件上完成替换与校验，确认无误再用 mv 原子覆盖目标文件。
     sed "s|proxy_pass ${from};|proxy_pass ${to};|g" "${VHOST_FILE}" > "${tmp}"
     total="$(grep -Fc 'proxy_pass' "${tmp}" || true)"

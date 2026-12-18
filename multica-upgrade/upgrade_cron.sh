@@ -2,8 +2,8 @@
 # =============================================================================
 # upgrade_cron.sh —— Multica 蓝绿升级每日巡检（调度层，不直接改 vhost）
 #
-# crontab（维护人 2026-12-09 更正：只保留每天凌晨 4:00 一条）：
-#   0 4 * * * cd /www/laradock/multica-bg; IDLE_WAIT=60 ./upgrade_cron.sh >> upgrade-cron.log 2>&1
+# crontab（2026-12-14 核对根 crontab 实际为每天 04:10，原注释 0 4 有误已更正）：
+#   10 4 * * * cd /www/laradock/multica-upgrade && IDLE_WAIT=60 ./upgrade_cron.sh >> upgrade-cron.log 2>&1
 #
 # 前置条件：
 #   1) env.sh 已填真实值，尤其是 TARGET_IMAGE_TAG / SQL_ACTIVE_RUNS / SQL_RUNTIME_STATUS /
@@ -22,7 +22,7 @@
 # 验证命令：
 #   bash -n upgrade_cron.sh
 #   IDLE_WAIT=60 ./upgrade_cron.sh          # 无新镜像时应打印“空跑退出”
-#   flock -n /www/laradock/multica-bg/.upgrade.lock -c 'sleep 30' &  # 另开终端占锁
+#   flock -n /www/laradock/multica-upgrade/.upgrade.lock -c 'sleep 30' &  # 另开终端占锁
 #   IDLE_WAIT=60 ./upgrade_cron.sh          # 应打印“本轮跳过”
 # =============================================================================
 set -euo pipefail
@@ -45,13 +45,17 @@ acquire_lock() {
 }
 
 current_image_id() {
-    [ -n "${TARGET_IMAGE_TAG:-}" ] || { log "WARN: TARGET_IMAGE_TAG 为空，本轮空跑"; return 1; }
+    [ -n "${TARGET_IMAGE_TAG:-}" ] && [ -n "${BACKEND_IMAGE_TAG:-}" ] || { log "WARN: 镜像 tag 未配置，本轮空跑"; return 1; }
     command -v docker >/dev/null 2>&1 || { log "WARN: docker 不可用，本轮空跑"; return 1; }
     docker pull "${TARGET_IMAGE_TAG}" >/dev/null 2>&1 || { log "WARN: docker pull ${TARGET_IMAGE_TAG} 失败，本轮空跑"; return 1; }
-    local id
-    id="$(docker inspect -f '{{.Id}}' "${TARGET_IMAGE_TAG}" 2>/dev/null || true)"
-    [ -n "${id}" ] || { log "WARN: 无法读取 ${TARGET_IMAGE_TAG} 的镜像 ID，本轮空跑"; return 1; }
-    printf '%s' "${id}"
+    docker pull "${BACKEND_IMAGE_TAG}" >/dev/null 2>&1 || { log "WARN: docker pull ${BACKEND_IMAGE_TAG} 失败，本轮空跑"; return 1; }
+    local web backend
+    web="$(docker inspect -f '{{.Id}}' "${TARGET_IMAGE_TAG}" 2>/dev/null || true)"
+    backend="$(docker inspect -f '{{.Id}}' "${BACKEND_IMAGE_TAG}" 2>/dev/null || true)"
+    [ -n "${web}" ] && [ -n "${backend}" ] || { log "WARN: 无法读取镜像 ID（web/backend），本轮空跑"; return 1; }
+    # 双镜像指纹：web:backend，与 upgrade.sh target_image_id 完全一致；
+    # 任一镜像更新都会触发升级，修复原方案只盯 web、backend 静默漏升的缺陷。
+    printf '%s:%s' "${web}" "${backend}"
 }
 
 wait_idle() {

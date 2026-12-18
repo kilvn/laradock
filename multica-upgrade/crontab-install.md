@@ -1,6 +1,6 @@
 # Multica 蓝绿升级 cron 安装说明
 
-适用：宿主机（有 docker / flock，DB 查询由脚本进 PG 容器执行，无需宿主机装 psql），脚本目录 `/www/laradock/multica-bg/`。
+适用：宿主机（有 docker / flock，DB 查询由脚本进 PG 容器执行，无需宿主机装 psql），脚本目录 `/www/laradock/multica-upgrade/`。
 调度频率按维护人 2026-12-09 更正：**只保留每天凌晨 4:00 一条 `0 4 * * *`**，不再有每小时巡检与每 2 小时 recover 兜底。
 
 ## 1. 安装前检查
@@ -15,7 +15,7 @@
 执行 `crontab -e`，只加入以下一行（需有 docker 权限的用户）：
 
 ```cron
-0 4 * * * cd /www/laradock/multica-bg; IDLE_WAIT=60 ./upgrade_cron.sh >> upgrade-cron.log 2>&1
+0 4 * * * cd /www/laradock/multica-upgrade; IDLE_WAIT=60 ./upgrade_cron.sh >> upgrade-cron.log 2>&1
 ```
 
 说明：
@@ -30,7 +30,7 @@
 
 ```sh
 crontab -l                       # 应只有一条 0 4 * * * 条目
-cd /www/laradock/multica-bg
+cd /www/laradock/multica-upgrade
 bash -n upgrade_cron.sh          # 语法检查
 IDLE_WAIT=60 ./upgrade_cron.sh   # 无新镜像应打印“镜像 ID 未变化 … 空跑退出”
 flock -n .upgrade.lock -c 'sleep 30' &   # 另开终端占锁

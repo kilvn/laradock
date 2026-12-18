@@ -1,10 +1,10 @@
-### Multica 蓝绿 idle 栈（project=laradock-bg，与 active 并行）
-# 由 multica-bg/gen_bg_compose.py 从 docker-compose.yml 原样抽取生成；
+### Multica 蓝绿 idle 栈（project=laradock-peer，与 active 并行）
+# 由 multica-upgrade/gen_peer_compose.py 从 docker-compose.yml 原样抽取生成；
 # 含敏感变量的 environment 整块原样保留，禁止手改本文件的凭据行。
-# 启动：sudo docker compose -p laradock-bg -f docker-compose.bg.yml up -d
+# 启动：sudo docker compose -p laradock-peer -f docker-compose.peer.yml up -d
 services:
     multica-backend:
-      container_name: laradock-bg-multica-backend-1
+      container_name: laradock-peer-multica-backend-1
       image: ghcr.io/multica-ai/multica-backend:${MULTICA_IMAGE_TAG}
       restart: always
       volumes:
@@ -38,11 +38,11 @@ services:
       networks:
         backend:
           aliases:
-            - multica-backend-bg
+            - multica-backend-peer
 
     # Web：Next.js 前端，经 openresty 反代对外（work.kilvn.com），REMOTE_API_URL 指向 backend。
     multica-web:
-      container_name: laradock-bg-multica-web-1
+      container_name: laradock-peer-multica-web-1
       image: ghcr.io/multica-ai/multica-web:${MULTICA_IMAGE_TAG}
       restart: always
       depends_on:
@@ -50,7 +50,7 @@ services:
       environment:
         - TZ=${WORKSPACE_TIMEZONE}
         - HOSTNAME=0.0.0.0
-        - REMOTE_API_URL=http://multica-backend-bg:8080
+        - REMOTE_API_URL=http://multica-backend-peer:8080
         - NEXT_PUBLIC_API_URL=
         - NEXT_PUBLIC_WS_URL=
       ports:
@@ -58,11 +58,11 @@ services:
       networks:
         backend:
           aliases:
-            - multica-web-bg
+            - multica-web-peer
 
     # collab：实时文档协同，必须单实例；只在 COMPOSE_PROFILES=collab 时起，不对外发端口。
     multica-daemon:
-      container_name: laradock-bg-multica-daemon-1
+      container_name: laradock-peer-multica-daemon-1
       build:
         context: ./multica
         args:
@@ -74,12 +74,12 @@ services:
         multica-init:
           condition: service_completed_successfully
       volumes:
-        - laradock_bg_daemon_home:/home/multica/.multica
-        - laradock_bg_workspaces:/home/multica/multica_workspaces_container
+        - laradock_peer_daemon_home:/home/multica/.multica
+        - laradock_peer_workspaces:/home/multica/multica_workspaces_container
         # opencode.db / session 持久化，重建 daemon 镜像不再丢 session（修复 resume -32603）
-        - laradock_bg_opencode_data:/home/multica/.local/share/opencode
+        - laradock_peer_opencode_data:/home/multica/.local/share/opencode
         # Magic Context 记忆库 ~/.local/share/cortexkit/ 持久化，重建不丢记忆
-        - laradock_bg_cortexkit_data:/home/multica/.local/share/cortexkit
+        - laradock_peer_cortexkit_data:/home/multica/.local/share/cortexkit
         # GitHub SSH 凭据（arm 仓库外 /etc/multica-daemon-ssh，只读挂进 daemon 用户 HOME）
         - /etc/multica-daemon-ssh:/home/multica/.ssh:ro
         # 现场事实自证：agent 可在容器内 docker ps/inspect 核实现场（rw 为用户拍板）
@@ -104,17 +104,17 @@ services:
       user: "0:0"
       command: ["sh", "-c", "chown -R 1000:1000 /home/multica/.multica /home/multica/multica_workspaces_container /home/multica/.local/share/opencode /home/multica/.local/share/cortexkit"]
       volumes:
-        - laradock_bg_daemon_home:/home/multica/.multica
-        - laradock_bg_workspaces:/home/multica/multica_workspaces_container
-        - laradock_bg_opencode_data:/home/multica/.local/share/opencode
-        - laradock_bg_cortexkit_data:/home/multica/.local/share/cortexkit
+        - laradock_peer_daemon_home:/home/multica/.multica
+        - laradock_peer_workspaces:/home/multica/multica_workspaces_container
+        - laradock_peer_opencode_data:/home/multica/.local/share/opencode
+        - laradock_peer_cortexkit_data:/home/multica/.local/share/cortexkit
       restart: "no"
 networks:
   backend:
     name: laradock_backend
     external: true
 volumes:
-  laradock_bg_daemon_home:
-  laradock_bg_workspaces:
-  laradock_bg_opencode_data:
-  laradock_bg_cortexkit_data:
+  laradock_peer_daemon_home:
+  laradock_peer_workspaces:
+  laradock_peer_opencode_data:
+  laradock_peer_cortexkit_data:

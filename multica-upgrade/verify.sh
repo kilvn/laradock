@@ -154,7 +154,7 @@ main() {
         web)        verify_web "${IDLE_WEB_HOST}" "${IDLE_WEB_PORT}" "${IDLE_WEB_PROBE_PATH}" ;;
         backend)    verify_backend "${IDLE_BACKEND_HOST}" "${IDLE_BACKEND_PORT}" "${BACKEND_PROBE_PATH}" ;;
         daemon)     verify_daemon ;;
-        vhost)      verify_vhost "${IDLE_WEB_UPSTREAM}" ;;
+        vhost)      verify_vhost "${2:-${IDLE_WEB_UPSTREAM}}" ;;
         all_idle)
             verify_web "${IDLE_WEB_HOST}" "${IDLE_WEB_PORT}" "${IDLE_WEB_PROBE_PATH}"
             verify_backend "${IDLE_BACKEND_HOST}" "${IDLE_BACKEND_PORT}" "${BACKEND_PROBE_PATH}"
