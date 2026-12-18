@@ -26,7 +26,7 @@ RUN git config --system 'url.git@github.com:.insteadOf' 'https://github.com/'
 
 # 官方要求 daemon 以非 root 运行；opencode 的 user-level 配置必须在该用户的 $HOME 下展开 {env:}。
 RUN adduser -D -u 1000 -h /home/multica multica \
-    && mkdir -p /home/multica/.config/opencode /home/multica/.local/share/opencode /home/multica/multica_workspaces_container \
+    && mkdir -p /home/multica/.config/opencode /home/multica/.local/share/opencode /home/multica/.local/share/cortexkit /home/multica/multica_workspaces_container \
     && chown -R multica:multica /home/multica
 
 COPY entrypoint.sh /usr/local/bin/multica-entrypoint.sh
