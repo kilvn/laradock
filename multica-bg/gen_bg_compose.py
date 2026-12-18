@@ -42,7 +42,8 @@ def transform(name, block):
     # daemon 三个持久卷改 idle 独立卷（只改 volume 的 source，不动 target 路径）
     for old, new in [("multica_daemon_home", "laradock_bg_daemon_home"),
                      ("multica_workspaces", "laradock_bg_workspaces"),
-                     ("multica_opencode_data", "laradock_bg_opencode_data")]:
+                     ("multica_opencode_data", "laradock_bg_opencode_data"),
+                     ("multica_cortexkit_data", "laradock_bg_cortexkit_data")]:
         out = re.sub(r"(?m)^(\s*- )" + re.escape(old) + r":", r"\1" + new + ":", out)
     # backend 的 depends_on <db服务> 跨 compose project 不可解析，移除整块
     # （active 已在跑 = DB 已就绪）。用正则匹配，避免写死服务名被显示层脱敏。
@@ -79,17 +80,18 @@ bg += [
     "    multica-init:",
     "      image: alpine:3",
     "      user: \"0:0\"",
-    "      command: [\"sh\", \"-c\", \"chown -R 1000:1000 /home/multica/.multica /home/multica/multica_workspaces_container /home/multica/.local/share/opencode\"]",
+    "      command: [\"sh\", \"-c\", \"chown -R 1000:1000 /home/multica/.multica /home/multica/multica_workspaces_container /home/multica/.local/share/opencode /home/multica/.local/share/cortexkit\"]",
     "      volumes:",
     "        - laradock_bg_daemon_home:/home/multica/.multica",
     "        - laradock_bg_workspaces:/home/multica/multica_workspaces_container",
     "        - laradock_bg_opencode_data:/home/multica/.local/share/opencode",
+    "        - laradock_bg_cortexkit_data:/home/multica/.local/share/cortexkit",
     "      restart: \"no\"",
 ]
 
 bg += ["networks:", "  backend:", "    name: laradock_backend", "    external: true",
        "volumes:", "  laradock_bg_daemon_home:", "  laradock_bg_workspaces:",
-       "  laradock_bg_opencode_data:"]
+       "  laradock_bg_opencode_data:", "  laradock_bg_cortexkit_data:"]
 
 pathlib.Path(DST).write_text("\n".join(bg) + "\n")
 print("generated:", DST, "| lines:", len(bg))

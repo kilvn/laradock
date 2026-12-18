@@ -78,6 +78,8 @@ services:
         - laradock_bg_workspaces:/home/multica/multica_workspaces_container
         # opencode.db / session 持久化，重建 daemon 镜像不再丢 session（修复 resume -32603）
         - laradock_bg_opencode_data:/home/multica/.local/share/opencode
+        # Magic Context 记忆库 ~/.local/share/cortexkit/ 持久化，重建不丢记忆
+        - laradock_bg_cortexkit_data:/home/multica/.local/share/cortexkit
         # GitHub SSH 凭据（arm 仓库外 /etc/multica-daemon-ssh，只读挂进 daemon 用户 HOME）
         - /etc/multica-daemon-ssh:/home/multica/.ssh:ro
         # 现场事实自证：agent 可在容器内 docker ps/inspect 核实现场（rw 为用户拍板）
@@ -100,11 +102,12 @@ services:
     multica-init:
       image: alpine:3
       user: "0:0"
-      command: ["sh", "-c", "chown -R 1000:1000 /home/multica/.multica /home/multica/multica_workspaces_container /home/multica/.local/share/opencode"]
+      command: ["sh", "-c", "chown -R 1000:1000 /home/multica/.multica /home/multica/multica_workspaces_container /home/multica/.local/share/opencode /home/multica/.local/share/cortexkit"]
       volumes:
         - laradock_bg_daemon_home:/home/multica/.multica
         - laradock_bg_workspaces:/home/multica/multica_workspaces_container
         - laradock_bg_opencode_data:/home/multica/.local/share/opencode
+        - laradock_bg_cortexkit_data:/home/multica/.local/share/cortexkit
       restart: "no"
 networks:
   backend:
@@ -114,3 +117,4 @@ volumes:
   laradock_bg_daemon_home:
   laradock_bg_workspaces:
   laradock_bg_opencode_data:
+  laradock_bg_cortexkit_data:
