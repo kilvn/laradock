@@ -59,6 +59,9 @@ volumes:
   # opencode session/db 持久化：不挂卷则 daemon 镜像重建时 opencode.db 被重置、session 全丢，导致 resume 报 -32603
   multica_opencode_data:
     driver: ${VOLUMES_DRIVER}
+  # Magic Context 记忆库/嵌入模型缓存持久化：不挂卷则重建后记忆与历史压缩成果全丢
+  multica_cortexkit_data:
+    driver: ${VOLUMES_DRIVER}
 
 services:
 
@@ -3153,6 +3156,8 @@ services:
         - multica_workspaces:/home/multica/multica_workspaces_container
         # opencode.db / session 持久化，重建 daemon 镜像不再丢 session（修复 resume -32603）
         - multica_opencode_data:/home/multica/.local/share/opencode
+        # Magic Context 记忆库 ~/.local/share/cortexkit/ 持久化，重建不丢记忆
+        - multica_cortexkit_data:/home/multica/.local/share/cortexkit
         # GitHub SSH 凭据（arm 仓库外 /etc/multica-daemon-ssh，只读挂进 daemon 用户 HOME）
         - /etc/multica-daemon-ssh:/home/multica/.ssh:ro
         # 现场事实自证：agent 可在容器内 docker ps/inspect 核实现场（rw 为用户拍板）

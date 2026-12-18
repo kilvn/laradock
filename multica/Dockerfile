@@ -37,9 +37,16 @@ RUN chmod +x /usr/local/bin/multica-entrypoint.sh
 # 技能不再 COPY（oil-sentry-deploy 等在 Multica 平台维护、绑定 agent，改技能无需重建镜像）。
 COPY --chown=multica:multica config/rules/ /home/multica/.config/opencode/rules/
 COPY --chown=multica:multica config/plugins/ /home/multica/.config/opencode/plugins/
+# Magic Context 插件固化进镜像层：npm spec 会装到 ~/.cache（非卷，重建即丢），改用 file:// 指向此处。
+# 该目录不在卷内（compose 只单文件挂 opencode.jsonc/AGENTS.md），重建镜像后 node_modules 仍在。
+COPY --chown=multica:multica config/magic-context.jsonc /home/multica/.config/cortexkit/magic-context.jsonc
 
 ENV HOME=/home/multica
 USER multica
 WORKDIR /home/multica
+# 以 multica 用户安装插件，保证运行时可读；--omit=optional 跳过 TUI 可选依赖（实测必需依赖 onnxruntime-web/quickjs 均在）
+RUN cd /home/multica/.config/opencode \
+    && npm init -y >/dev/null 2>&1 \
+    && npm install --no-audit --no-fund --omit=optional @cortexkit/opencode-magic-context@0.49.150 @opencode-ai/plugin@1.19.6
 
 ENTRYPOINT ["/usr/local/bin/multica-entrypoint.sh"]

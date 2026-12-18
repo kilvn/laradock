@@ -5,7 +5,11 @@
   // 本地验证填 https://ai.kilvn.com/v1；首尔填同地址（走 magpie 网关公网）。
   // 注意：opencode 1.x 用单数 provider + npm: @ai-sdk/openai-compatible + options；
   //       modelID 直接作 models 的 key（group/ 前缀无法去掉），默认模型为 magpie/group/subscribe。
+  // limit 取 group/subscribe 订阅分组的成员最小值口径（config 见 magpie providers.json）；
+  // compaction 关内置压缩，交给 Magic Context 插件（file:// 固化在镜像 .config/opencode/node_modules）。
   "model": "magpie/group/subscribe",
+  "plugin": ["file:///home/multica/.config/opencode/node_modules/@cortexkit/opencode-magic-context/dist/index.js"],
+  "compaction": { "auto": false, "prune": false },
   "provider": {
     "magpie": {
       "npm": "@ai-sdk/openai-compatible",
@@ -17,6 +21,7 @@
       "models": {
         "group/subscribe": {
           "name": "全自动路由",
+          "limit": { "context": 1000000, "output": 32768 },
           "options": {
             "reasoningEffort": "xhigh"
           }
