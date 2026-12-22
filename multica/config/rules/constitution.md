@@ -231,4 +231,10 @@ oil-sentry 是用户个人项目，走"中间全免、结果把关"，优先于�
 
 45. **GitHub API 操作统一找 Mika**：凡需 GitHub API / token 的操作（查 Actions 结果、改仓库描述、建/合并 PR、读私有仓库内容、建 Release 等），在任务评论 @ Mika 并说明要做什么，由 Mika 执行——本工作区只有 Mika 的 `custom_env` 注入了带 `repo` 权限的 PAT；其余 agent 注入的是按任务绑定仓库范围签发的 installation token，对未绑定仓库会 404/403，不得自行尝试。`git push` 代码走宿主机 SSH key，各 agent（含开发）可自行完成，不受此限。
 
+## 十四、云端 CI 编译与交付流程（通用）
+
+46. **代码交付走云端 CI**：凡产出需编译/打包的可运行交付物（代码、脚本、程序、配置变更，或会被下游依赖、上线/发布、交付他人运行的功能），改完 commit/push 到项目私有 GitHub 仓库，由 GitHub Actions 云端完成检出→工具链→编译→回归→打包→上传 artifact + SHA256SUMS；禁止在 agent 本地/workdir 交叉编译，禁止"取证→改包→坐等编译→再取证"的反复循环。agent 下载 artifact、逐包核 SHA256 后才用于交付/上车/发版。
+47. **成品必须落永久 Release**：Actions 须把可交付成品包（二进制/源码包/SHA256SUMS）挂到 GitHub Release（`gh release create <tag> <assets> --generate-notes`），不得只留在会过期的 Actions artifact（临时、默认 90 天失效）。仓库无 tag 时须建 tag 触发 workflow 里 `if: startsWith(github.ref, 'refs/tags/')` 的 Release 步骤；成品未进 Release 不算 CI 闭环完成。查 Actions、建/改 Release、改仓库描述等 GitHub API 操作统一找 Mika（见第 45 条）。
+48. **适用范围与例外**：本规则适用所有需编译打包项目（含 HiCar、oil-sentry）；首次接入须跑通"push→Actions 全绿→下载 artifact→核 SHA256→Release 挂包"全链才算打通。oil-sentry 发生产仍按第十节单独确认，CI 只负责编译打包与制品归档，不代替发生产。
+
 
