@@ -21,9 +21,10 @@
 #   P5 post_verified   verify.sh all_active：经反代验证 + vhost 静态校验
 #   P5.5 runtime_migrated  migrate_runtime.sh --apply：agent 绑定迁到新 online runtime
 #   P6 drained         drain.sh drain_old --stop：旧 runtime 活跃 run 归零后退役旧 daemon，
-#                      停旧栈 web/backend（保留容器可回滚），翻转 .active-slot 完成自动对调
+#                      停旧栈 web/backend，翻转 .active-slot 完成自动对调
 #
-# 成功判据：P0~P6 全通过，state.json phase=drained。
+# 成功判据：P0~P6 全通过，state.json phase=drained；成功后 cleanup_rollback_backups
+#           删除回滚备份（vhost 备份 / agent 迁移备份 / 旧栈容器），失败路径保留。
 # 失败判据：任一阶段非 0 -> recover()：若已切流先 switch.sh rollback，再停 idle 栈，
 #           记录失败记忆（同镜像 30 分钟退避）；P6 排空失败不回滚，保留旧栈，但仍翻转
 #           .active-slot（vhost 已切，名义必须追上实际，否则下次 P4 校验失败停生产栈）。
@@ -209,11 +210,38 @@ flip_active_slot() {
 }
 
 # 停旧栈 web/backend（2026-12-14 用户授权：切流成功后彻底清理旧栈）。
-# 只 stop 不 rm：容器保留，switch.sh rollback 仍可临时重启回滚。
+# P6 阶段只 stop 不 rm：成功前容器保留，switch.sh rollback 仍可临时重启回滚；
+# 升级成功后由 cleanup_rollback_backups 删除旧栈容器。
 stop_old_web_backend() {
     local ow="${WEB_CONTAINER}" ob="${BACKEND_CONTAINER}"
-    log "停旧栈 web=${ow} backend=${ob}（保留容器便于回滚）"
+    log "停旧栈 web=${ow} backend=${ob}（成功前保留容器便于回滚）"
     docker stop "${ow}" "${ob}" || log "WARN: 停旧 web/backend 有失败，请人工确认容器状态"
+}
+
+# ---------- 成功后清理回滚备份 ----------
+# 回滚备份只用于「升级失败回滚」：vhost 备份（switch.sh to_idle 前创建）、
+# agent 迁移备份（migrate_runtime.sh --apply 写入）、旧栈容器（P6 停掉、stop 不 rm）。
+# 升级成功（P0~P6 全通过）后这些都不再需要，统一删除释放磁盘；
+# 失败路径（recover）保留备份，供回滚/人工核查使用。
+cleanup_rollback_backups() {
+    local f c
+    if [ -d "${BACKUP_DIR}" ]; then
+        for f in "${BACKUP_DIR}/$(basename "${VHOST_FILE}")."*; do
+            [ -e "${f}" ] || continue
+            rm -f "${f}" && log "已清理 vhost 回滚备份：${f}"
+        done
+    fi
+    if [ -f "${SCRIPT_DIR}/.migrate-agent-backup" ]; then
+        rm -f "${SCRIPT_DIR}/.migrate-agent-backup" && log "已清理 agent 迁移回滚备份：.migrate-agent-backup"
+    fi
+    for c in "${WEB_CONTAINER}" "${BACKEND_CONTAINER}" "${DAEMON_CONTAINER}"; do
+        docker inspect "${c}" >/dev/null 2>&1 || continue
+        if docker rm "${c}" >/dev/null 2>&1; then
+            log "已删除旧栈回滚容器：${c}"
+        else
+            log "WARN: 旧栈容器 ${c} 删除失败（可能仍在运行），保留待人工确认"
+        fi
+    done
 }
 
 recover() {
@@ -384,12 +412,14 @@ main() {
     p5_post_verified
     p55_runtime_migrated
     p6_drained || return 1
-    # 成功：清理该镜像的失败记忆，保留新栈作为生产栈（旧栈 web/backend 已在 P6 stop，容器保留）。
+    # 成功：清理该镜像的失败记忆，保留新栈作为生产栈；
+    # 旧栈容器/回滚备份仅用于失败回滚，升级成功后删除释放磁盘。
     if [ -f "${FAIL_FILE}" ] && [ -n "${IMAGE_ID:-}" ]; then
         grep -Fv "${IMAGE_ID} " "${FAIL_FILE}" > "${FAIL_FILE}.tmp" || true
         mv -f "${FAIL_FILE}.tmp" "${FAIL_FILE}"
     fi
-    log "升级完成：work.kilvn.com 已由验证过的新版本服务，旧栈已停、.active-slot 已对调"
+    cleanup_rollback_backups
+    log "升级完成：work.kilvn.com 已由验证过的新版本服务，旧栈已停并清理、.active-slot 已对调"
 }
 
 main "$@"

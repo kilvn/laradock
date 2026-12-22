@@ -12,10 +12,12 @@
 
 ## 2. 安装 crontab
 
-执行 `crontab -e`，只加入以下一行（需有 docker 权限的用户）：
+执行 `crontab -e`，加入以下条目（需有 docker 权限的用户，root 即可）：
 
 ```cron
 0 4 * * * cd /www/laradock/multica-upgrade; IDLE_WAIT=60 ./upgrade_cron.sh >> upgrade-cron.log 2>&1
+17 * * * * cd /www/laradock/multica-upgrade && bash cleanup_workspaces.sh >/dev/null 2>&1
+*/30 * * * * cd /www/laradock/multica-upgrade && bash disk_guard.sh >/dev/null 2>&1
 ```
 
 说明：
@@ -23,6 +25,9 @@
 - 拉目标 tag，镜像 ID 与 `.last-image-fp` 相同则空跑退出；不同才检查活跃 run，空闲（`IDLE_WAIT` 秒内归零）后调用 `upgrade.sh` 做蓝绿切换。
 - 脚本先取 `.upgrade.lock` 的 `flock -n`，拿不到锁直接跳过；`upgrade.sh` 通过 `INHERIT_LOCK=1` 复用同一把锁。
 - 切流后的旧 daemon 排空（`drain.sh drain_old --stop`，自适应等待）由 `upgrade.sh` 主流程保留，不受调度频率变更影响。
+- 升级成功后 `upgrade.sh` 的 `cleanup_rollback_backups` 自动删除回滚备份（vhost 备份 / `.migrate-agent-backup` / 旧栈容器），失败路径保留。
+- `cleanup_workspaces.sh`（每小时 17 分）：清理两个 workspaces 卷内已完成任务的 cargo `target` 构建产物（只删带 `CACHEDIR.TAG`/`.rustc_info.json` 标记的 target，跳过 `agent_task_queue` 中 running/queued 的 work_dir），防止写满根分区（2026-12-22 事故）。
+- `disk_guard.sh`（每 30 分钟）：根分区使用率 >=85% 时自动清理（target / docker builder / journal / npm / apt cache），清理后仍超阈值写 `disk-guard.log` 告警（配置 `DISK_ALERT_WEBHOOK` 时可 POST 推送）。
 - 升级失败当日不再重试，下次尝试为次日 4:00；失败记忆 30 分钟退避仍在。
 - 脚本自身也会写 `CRON_LOG_FILE`（`upgrade-cron.log`），shell 重定向是补充说明。
 
