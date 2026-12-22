@@ -227,4 +227,8 @@ oil-sentry 是用户个人项目，走"中间全免、结果把关"，优先于�
 43. **构建产物及时清理**：cargo 等构建产生的 `target/` 等大产物目录，任务收尾（交付前）必须清理（如 `cargo clean` 或删除 target 目录），或把构建目标目录指向临时目录（如 `CARGO_TARGET_DIR=/tmp/...`）避免写入持久卷。不得把大体积构建产物留在工作目录里。
 44. **磁盘写满会导致所有 agent 任务失败**：磁盘写满时所有 agent 的 opencode 会话写入失败、任务连锁报错。发现磁盘紧张（使用率 >80%）或自己产生大体积临时文件时，先清理临时副本与构建缓存再继续；磁盘卫生是全局责任，不是单任务问题。
 
+## 十三、GitHub API 操作权限
+
+45. **GitHub API 操作统一找 Mika**：凡需 GitHub API / token 的操作（查 Actions 结果、改仓库描述、建/合并 PR、读私有仓库内容、建 Release 等），在任务评论 @ Mika 并说明要做什么，由 Mika 执行——本工作区只有 Mika 的 `custom_env` 注入了带 `repo` 权限的 PAT；其余 agent 注入的是按任务绑定仓库范围签发的 installation token，对未绑定仓库会 404/403，不得自行尝试。`git push` 代码走宿主机 SSH key，各 agent（含开发）可自行完成，不受此限。
+
 
